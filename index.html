@@ -1,0 +1,783 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Crimson Eye // Gothic 3D ASCII</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        /* Base reset & gothic terminal styling */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            background-color: #000000;
+            color: #d4d4d8;
+            font-family: 'JetBrains Mono', 'Fira Code', 'Courier New', monospace;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+        }
+
+        /* Subtle CRT scanline overlay */
+        .crt-overlay {
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 10;
+            background: repeating-linear-gradient(
+                0deg,
+                rgba(0, 0, 0, 0.18),
+                rgba(0, 0, 0, 0.18) 1px,
+                transparent 1px,
+                transparent 2px
+            );
+            box-shadow: inset 0 0 120px rgba(0, 0, 0, 0.95);
+        }
+
+        /* Main terminal frame container */
+        .terminal-window {
+            position: relative;
+            width: 100vw;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            background: #000000;
+            border: 1px solid #1a0606;
+        }
+
+        /* Minimalist top terminal header */
+        .terminal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 6px 14px;
+            background: #080404;
+            border-bottom: 1px solid #220a0a;
+            font-size: 11px;
+            color: #777;
+            letter-spacing: 0.05em;
+            z-index: 20;
+        }
+
+        .terminal-header .title {
+            color: #cc2222;
+            font-weight: 600;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .status-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #cc1111;
+            box-shadow: 0 0 8px #ff1a1a;
+            animation: pulseDot 2s infinite ease-in-out;
+        }
+
+        @keyframes pulseDot {
+            0%, 100% { opacity: 0.6; transform: scale(0.9); }
+            50% { opacity: 1; transform: scale(1.15); }
+        }
+
+        /* Canvas container */
+        .canvas-wrapper {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            overflow: hidden;
+            cursor: crosshair;
+            touch-action: none;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        /* Bottom terminal HUD status bar */
+        .terminal-footer {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            padding: 7px 14px;
+            background: #070303;
+            border-top: 1px solid #220a0a;
+            font-size: 11px;
+            color: #888;
+            z-index: 20;
+            white-space: nowrap;
+        }
+
+        .hud-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .hud-accent {
+            color: #ff2a2a;
+            font-weight: 600;
+        }
+
+        .hud-dim {
+            color: #555;
+        }
+
+        .hud-threat {
+            color: #ff3333;
+            text-shadow: 0 0 6px rgba(255, 26, 26, 0.8);
+            font-weight: 700;
+        }
+
+        .hud-hint {
+            color: #666;
+            font-size: 10px;
+        }
+
+        @media (max-width: 640px) {
+            .terminal-footer {
+                font-size: 10px;
+                padding: 6px 10px;
+            }
+            .hud-hint {
+                display: none;
+            }
+        }
+    </style>
+</head>
+<body>
+    <div class="crt-overlay"></div>
+
+    <div class="terminal-window">
+        <!-- Minimal Terminal Header -->
+        <div class="terminal-header">
+            <div class="title">
+                <span class="status-dot" id="statusDot"></span>
+                <span>EYE_CONSOLE :: crimson_eye.html</span>
+            </div>
+            <div class="hud-dim" id="headerMode">MODE: GOTHIC_3TONE_ASCII</div>
+        </div>
+
+        <!-- Interactive 3D ASCII Canvas -->
+        <div class="canvas-wrapper" id="canvasWrapper">
+            <canvas id="eyeCanvas"></canvas>
+        </div>
+
+        <!-- Minimal Terminal HUD Footer -->
+        <div class="terminal-footer">
+            <div class="hud-group" id="hudOutput">
+                <span class="hud-accent">[EYE]</span>
+                <span>Gothic 3-Tone ASCII</span>
+                <span class="hud-dim">|</span>
+                <span id="hudFps">FPS: 60</span>
+                <span class="hud-dim">|</span>
+                <span id="hudState">state=IDLE</span>
+                <span class="hud-dim">|</span>
+                <span id="hudYaw">yaw=+0.00</span>
+                <span class="hud-dim">|</span>
+                <span id="hudPitch">pitch=+0.00</span>
+                <span class="hud-dim">|</span>
+                <span id="hudPupil">pupil=1.00</span>
+            </div>
+            <div class="hud-hint">[ MOVE / HOVER / CLICK / TOUCH TO INTERACT ]</div>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * Gothic Crimson 3D Spherical ASCII Eye
+         * Pure HTML5 Canvas + 3D Sphere Normals + UV Rotation + Glitch/Chromatic Aberration
+         */
+        (() => {
+            const canvas = document.getElementById('eyeCanvas');
+            const ctx = canvas.getContext('2d', { alpha: false });
+            const wrapper = document.getElementById('canvasWrapper');
+
+            // HUD DOM elements
+            const hudFps = document.getElementById('hudFps');
+            const hudState = document.getElementById('hudState');
+            const hudYaw = document.getElementById('hudYaw');
+            const hudPitch = document.getElementById('hudPitch');
+            const hudPupil = document.getElementById('hudPupil');
+            const statusDot = document.getElementById('statusDot');
+
+            // Gothic ASCII luminance ramp (dark to bright)
+            const ASCII_RAMP = " .'`^\",:;Il!i><~+_-?][}{1)(|\\/tfjrxnuvczXYUJCLQ0OZmwqpdbkhao*#MW&8%B@$";
+            const RAMP_LEN = ASCII_RAMP.length - 1;
+
+            // Grid & sizing parameters
+            let width = 0;
+            let height = 0;
+            let cols = 0;
+            let rows = 0;
+            let cellW = 8;
+            let cellH = 11;
+            let fontSize = 11;
+            let dpr = 1;
+
+            // Pre-computed procedural noise & iris texture
+            const IRIS_TEX_SIZE = 256;
+            const irisTex = new Float32Array(IRIS_TEX_SIZE * IRIS_TEX_SIZE);
+
+            function generateIrisTexture() {
+                // Create fibrous radial streaks with gothic contrast
+                const rays = new Float32Array(IRIS_TEX_SIZE);
+                for (let i = 0; i < IRIS_TEX_SIZE; i++) {
+                    const a = (i / IRIS_TEX_SIZE) * Math.PI * 2;
+                    rays[i] =
+                        0.5 +
+                        0.25 * Math.sin(a * 17.0) +
+                        0.15 * Math.sin(a * 43.0 + 1.2) +
+                        0.1 * Math.cos(a * 89.0 - 0.5);
+                }
+
+                for (let y = 0; y < IRIS_TEX_SIZE; y++) {
+                    for (let x = 0; x < IRIS_TEX_SIZE; x++) {
+                        const nx = (x / IRIS_TEX_SIZE) * 2 - 1;
+                        const ny = (y / IRIS_TEX_SIZE) * 2 - 1;
+                        const r = Math.hypot(nx, ny);
+                        const angle = Math.atan2(ny, nx);
+                        const normAngle = (angle + Math.PI) / (Math.PI * 2);
+                        const rayIdx = Math.floor(normAngle * IRIS_TEX_SIZE) % IRIS_TEX_SIZE;
+
+                        const baseFiber = rays[rayIdx];
+                        const fineFiber = 0.5 + 0.5 * Math.sin(angle * 120.0 + Math.sin(r * 18.0) * 1.4);
+                        const ringMod = 0.78 + 0.22 * Math.sin(r * 24.0 + baseFiber * 2.0);
+                        // Limbal ring (dark outer border)
+                        const limbal = r > 0.78 ? Math.max(0, 1.0 - (r - 0.78) * 4.2) : 1.0;
+                        // Bright inner collarette
+                        const collarette = Math.exp(-Math.pow((r - 0.42) / 0.14, 2)) * 0.35;
+
+                        let val = (baseFiber * 0.65 + fineFiber * 0.35) * ringMod + collarette;
+                        val *= limbal;
+                        irisTex[y * IRIS_TEX_SIZE + x] = Math.min(1, Math.max(0, val));
+                    }
+                }
+            }
+            generateIrisTexture();
+
+            // Helper hash for deterministic ASCII skin hatching/noise
+            function hash2D(x, y) {
+                const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453123;
+                return n - Math.floor(n);
+            }
+
+            // State variables
+            const state = {
+                yaw: 0,
+                pitch: 0,
+                targetYaw: 0,
+                targetPitch: 0,
+                pupilScale: 1.0,
+                targetPupilScale: 1.0,
+                lidOpen: 1.0,
+                targetLidOpen: 1.0,
+                threat: 0.0,
+                glitch: 0.0,
+                flinchTimer: 0.0,
+                glowBoost: 0.0,
+                blinkTimer: 2.5 + Math.random() * 3.0,
+                isBlinking: false,
+                blinkPhase: 0,
+                saccadeTimer: 0,
+                saccadeX: 0,
+                saccadeY: 0,
+                pointerX: 0.5,
+                pointerY: 0.5,
+                pointerActive: false,
+                isOverEye: false,
+                mode: 'IDLE' // IDLE or THREAT
+            };
+
+            // Glitch particle bursts on contact/click
+            const particles = [];
+            function spawnBurst(cx, cy, count, isClick = false) {
+                for (let i = 0; i < count; i++) {
+                    const angle = Math.random() * Math.PI * 2;
+                    const speed = (isClick ? 3.5 : 1.5) + Math.random() * (isClick ? 7.5 : 4.5);
+                    const chars = ['*', '#', '+', 'x', '%', '@', '/', '\\', '0', '1', ':', ';'];
+                    particles.push({
+                        x: cx + (Math.random() - 0.5) * 30,
+                        y: cy + (Math.random() - 0.5) * 20,
+                        vx: Math.cos(angle) * speed,
+                        vy: Math.sin(angle) * speed * 0.65,
+                        life: 1.0,
+                        decay: 0.02 + Math.random() * 0.035,
+                        char: chars[Math.floor(Math.random() * chars.length)],
+                        color: Math.random() < 0.7 ? '#ff1f1f' : (Math.random() < 0.5 ? '#ffffff' : '#00e5ff')
+                    });
+                }
+            }
+
+            // Resize handler to maintain crisp ASCII grid
+            function resize() {
+                dpr = Math.min(window.devicePixelRatio || 1, 2);
+                const rect = wrapper.getBoundingClientRect();
+                width = Math.max(300, Math.floor(rect.width));
+                height = Math.max(250, Math.floor(rect.height));
+
+                canvas.width = Math.floor(width * dpr);
+                canvas.height = Math.floor(height * dpr);
+                canvas.style.width = `${width}px`;
+                canvas.style.height = `${height}px`;
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+                // Adaptive cell sizing for desktop vs mobile
+                const minDim = Math.min(width, height);
+                fontSize = Math.max(7, Math.min(13, Math.floor(minDim / 52)));
+                cellW = fontSize * 0.64;
+                cellH = fontSize * 1.05;
+                cols = Math.floor(width / cellW);
+                rows = Math.floor(height / cellH);
+
+                ctx.font = `600 ${fontSize}px 'JetBrains Mono', 'Courier New', monospace`;
+                ctx.textBaseline = 'top';
+            }
+
+            window.addEventListener('resize', resize);
+            resize();
+
+            // Pointer & Touch Tracking
+            function updatePointer(clientX, clientY) {
+                const rect = wrapper.getBoundingClientRect();
+                const nx = (clientX - rect.left) / rect.width;
+                const ny = (clientY - rect.top) / rect.height;
+                state.pointerX = Math.min(1, Math.max(0, nx));
+                state.pointerY = Math.min(1, Math.max(0, ny));
+                state.pointerActive = true;
+
+                // Map screen position to 3D yaw & pitch
+                const dx = (state.pointerX - 0.5) * 2;
+                const dy = (state.pointerY - 0.5) * 2;
+                state.targetYaw = dx * 0.62;
+                state.targetPitch = -dy * 0.42;
+
+                // Detect contact/hover inside the almond eye zone
+                const dist = Math.hypot(dx * 0.9, dy * 1.35);
+                const wasOver = state.isOverEye;
+                state.isOverEye = dist < 0.46;
+
+                if (state.isOverEye) {
+                    state.mode = 'THREAT';
+                    if (!wasOver) {
+                        // Entering eye area triggers micro-burst
+                        state.glitch = Math.max(state.glitch, 0.55);
+                        spawnBurst(clientX - rect.left, clientY - rect.top, 16, false);
+                    }
+                } else {
+                    state.mode = 'IDLE';
+                }
+            }
+
+            wrapper.addEventListener('pointermove', (e) => {
+                updatePointer(e.clientX, e.clientY);
+            });
+
+            wrapper.addEventListener('pointerdown', (e) => {
+                updatePointer(e.clientX, e.clientY);
+                const rect = wrapper.getBoundingClientRect();
+                const px = e.clientX - rect.left;
+                const py = e.clientY - rect.top;
+
+                // Trigger flinch, blink, dramatic pupil dilation & strong glitch burst
+                state.flinchTimer = 0.26;
+                state.glitch = 1.0;
+                state.glowBoost = 1.0;
+                state.pupilScale = 1.48;
+                state.mode = 'THREAT';
+                spawnBurst(px, py, 36, true);
+            });
+
+            wrapper.addEventListener('pointerleave', () => {
+                state.pointerActive = false;
+                state.isOverEye = false;
+                state.targetYaw = 0;
+                state.targetPitch = 0;
+                state.mode = 'IDLE';
+            });
+
+            // Animation Timing
+            let lastTime = performance.now();
+            let fpsFrames = 0;
+            let fpsTime = 0;
+            let currentFps = 60;
+            let elapsedTime = 0;
+
+            function update(dt) {
+                elapsedTime += dt;
+
+                // Micro-saccades for lifelike realism
+                state.saccadeTimer -= dt;
+                if (state.saccadeTimer <= 0) {
+                    state.saccadeTimer = 0.4 + Math.random() * 1.4;
+                    state.saccadeX = (Math.random() - 0.5) * 0.055;
+                    state.saccadeY = (Math.random() - 0.5) * 0.04;
+                }
+
+                // Idle breathing motion when pointer isn't active
+                let goalYaw = state.targetYaw + state.saccadeX;
+                let goalPitch = state.targetPitch + state.saccadeY;
+                if (!state.pointerActive) {
+                    goalYaw += Math.sin(elapsedTime * 0.65) * 0.08;
+                    goalPitch += Math.cos(elapsedTime * 0.48) * 0.045;
+                }
+
+                // Smooth gaze interpolation
+                const lerpRate = Math.min(1, dt * 8.5);
+                state.yaw += (goalYaw - state.yaw) * lerpRate;
+                state.pitch += (goalPitch - state.pitch) * lerpRate;
+
+                // Threat & Glitch decay
+                if (state.isOverEye || state.flinchTimer > 0) {
+                    state.threat = Math.min(1, state.threat + dt * 6.5);
+                } else {
+                    state.threat = Math.max(0, state.threat - dt * 2.5);
+                }
+
+                if (state.isOverEye) {
+                    state.glitch = Math.max(state.glitch, 0.25 + 0.15 * Math.sin(elapsedTime * 28.0));
+                }
+                state.glitch = Math.max(0, state.glitch - dt * 2.1);
+                state.glowBoost = Math.max(0, state.glowBoost - dt * 2.8);
+
+                // Pupil constriction on threat, rapid dilation on click flinch
+                if (state.flinchTimer > 0) {
+                    state.flinchTimer = Math.max(0, state.flinchTimer - dt);
+                    state.targetPupilScale = 1.45;
+                } else if (state.isOverEye) {
+                    state.targetPupilScale = 0.58 + 0.04 * Math.sin(elapsedTime * 18.0);
+                } else {
+                    state.targetPupilScale = 1.0 + 0.06 * Math.sin(elapsedTime * 1.4);
+                }
+                state.pupilScale += (state.targetPupilScale - state.pupilScale) * Math.min(1, dt * 10);
+
+                // Automatic blinking
+                if (!state.isBlinking) {
+                    state.blinkTimer -= dt;
+                    if (state.blinkTimer <= 0) {
+                        state.isBlinking = true;
+                        state.blinkPhase = 0;
+                        state.blinkTimer = 3.2 + Math.random() * 4.2;
+                    }
+                }
+
+                let blinkOpen = 1.0;
+                if (state.isBlinking) {
+                    state.blinkPhase += dt * 7.5;
+                    if (state.blinkPhase >= Math.PI) {
+                        state.isBlinking = false;
+                        blinkOpen = 1.0;
+                    } else {
+                        blinkOpen = Math.max(0.02, Math.cos(state.blinkPhase * 0.5));
+                    }
+                }
+
+                // Squint slightly in THREAT state or flinch shut
+                const threatSquint = state.isOverEye ? 0.78 : 1.0;
+                const flinchClose = state.flinchTimer > 0.14 ? 0.18 : 1.0;
+                state.targetLidOpen = Math.min(blinkOpen, threatSquint, flinchClose);
+                state.lidOpen += (state.targetLidOpen - state.lidOpen) * Math.min(1, dt * 16);
+
+                // Update burst particles
+                for (let i = particles.length - 1; i >= 0; i--) {
+                    const p = particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vx *= 0.94;
+                    p.vy *= 0.94;
+                    p.life -= p.decay;
+                    if (p.life <= 0) particles.splice(i, 1);
+                }
+            }
+
+            // Main 3D Spherical ASCII Renderer
+            function render() {
+                // Clear background to pure gothic black
+                ctx.fillStyle = '#000000';
+                ctx.fillRect(0, 0, width, height);
+
+                const cx = cols * 0.5;
+                const cy = rows * 0.5;
+                const eyeRadius = Math.min(width, height) * 0.34;
+
+                // Precompute 3D rotation trig
+                const cosY = Math.cos(state.yaw);
+                const sinY = Math.sin(state.yaw);
+                const cosP = Math.cos(state.pitch);
+                const sinP = Math.sin(state.pitch);
+
+                // Light vector (slightly top-left-front for dramatic shading)
+                const lx = -0.35;
+                const ly = -0.45;
+                const lz = 0.82;
+
+                // Horizontal slice glitch offsets
+                const glitchStrength = state.glitch;
+                const chromaOffset = glitchStrength > 0.12 ? glitchStrength * 14 : 0;
+
+                // Slight ambient crimson aura behind the eye
+                const auraRadius = eyeRadius * 1.45;
+                const aura = ctx.createRadialGradient(
+                    width * 0.5, height * 0.5, eyeRadius * 0.25,
+                    width * 0.5, height * 0.5, auraRadius
+                );
+                const auraAlpha = 0.11 + state.threat * 0.12 + state.glowBoost * 0.18;
+                aura.addColorStop(0, `rgba(180, 12, 12, ${auraAlpha})`);
+                aura.addColorStop(0.55, `rgba(75, 0, 0, ${auraAlpha * 0.45})`);
+                aura.addColorStop(1, 'rgba(0, 0, 0, 0)');
+                ctx.fillStyle = aura;
+                ctx.fillRect(0, 0, width, height);
+
+                // Set font
+                ctx.font = `600 ${fontSize}px 'JetBrains Mono', 'Courier New', monospace`;
+
+                // Render ASCII Grid
+                for (let r = 0; r < rows; r++) {
+                    // Per-row horizontal glitch displacement
+                    let rowShiftX = 0;
+                    if (glitchStrength > 0.15) {
+                        const sliceNoise = Math.sin(r * 0.75 + elapsedTime * 55.0);
+                        if (sliceNoise > 0.72) {
+                            rowShiftX = Math.sin(r * 3.1 + elapsedTime * 120.0) * glitchStrength * 26;
+                        }
+                    }
+
+                    const py = r * cellH;
+                    const dy = (py + cellH * 0.5 - height * 0.5) / eyeRadius;
+
+                    for (let c = 0; c < cols; c++) {
+                        const px = c * cellW;
+                        const dx = (px + cellW * 0.5 - width * 0.5) / eyeRadius;
+
+                        // Almond eyelid contour equation
+                        const eyeHalfWidth = 1.42;
+                        const clampedX = Math.max(-1, Math.min(1, dx / eyeHalfWidth));
+                        const lidArch = Math.pow(Math.max(0, 1.0 - clampedX * clampedX), 0.78);
+                        const upperLid = -0.68 * lidArch * state.lidOpen;
+                        const lowerLid = 0.62 * lidArch * (0.65 + 0.35 * state.lidOpen);
+
+                        const insideLids =
+                            Math.abs(dx) < eyeHalfWidth &&
+                            dy > upperLid &&
+                            dy < lowerLid;
+
+                        let lum = 0;
+                        let rCol = 0;
+                        let gCol = 0;
+                        let bCol = 0;
+
+                        if (insideLids) {
+                            // Distance from eyelid edges for shadow/eyelashes
+                            const edgeTop = dy - upperLid;
+                            const edgeBot = lowerLid - dy;
+                            const edgeMin = Math.min(edgeTop, edgeBot);
+                            const lidShadow = Math.min(1, edgeMin / 0.16);
+
+                            // Check if point falls on the 3D eyeball sphere
+                            const r2 = dx * dx + dy * dy;
+                            if (r2 < 1.0) {
+                                // Sphere surface normal (sx, sy, sz)
+                                const sz = Math.sqrt(1.0 - r2);
+                                const sx = dx;
+                                const sy = dy;
+
+                                // Rotate normal by pitch & yaw to get eye-local coordinates
+                                const rx = sx * cosY - sz * sinY;
+                                const rz1 = sx * sinY + sz * cosY;
+                                const ry = sy * cosP - rz1 * sinP;
+                                const rz = sy * sinP + rz1 * cosP;
+
+                                // Distance from iris center in eye-local tangent space
+                                const rad = Math.hypot(rx, ry);
+
+                                // Diffuse lighting + rim light
+                                const diff = Math.max(0, sx * lx + sy * ly + sz * lz);
+                                const ambient = 0.24;
+                                const lighting = ambient + diff * 0.85;
+
+                                // Specular highlight (crisp white reflection)
+                                const hx = lx;
+                                const hy = ly;
+                                const hz = lz + 1.0;
+                                const hLen = Math.hypot(hx, hy, hz);
+                                const specDot = Math.max(0, (sx * hx + sy * hy + sz * hz) / hLen);
+                                const specular = Math.pow(specDot, 42.0) * 1.15;
+
+                                // Eye anatomy radii
+                                const pupilRadius = 0.195 * state.pupilScale;
+                                const irisRadius = 0.49;
+
+                                if (rz > 0 && rad < pupilRadius) {
+                                    // PUPIL: Pitch black center with crisp white specular highlight
+                                    lum = specular > 0.18 ? specular : 0.04;
+                                    if (specular > 0.18) {
+                                        rCol = 255; gCol = 255; bCol = 255;
+                                    } else {
+                                        rCol = 15; gCol = 5; bCol = 5;
+                                    }
+                                } else if (rz > 0 && rad < irisRadius) {
+                                    // IRIS: Vibrant crimson red with procedural fibrous streaks
+                                    const u = Math.max(0, Math.min(0.999, (rx / irisRadius) * 0.5 + 0.5));
+                                    const v = Math.max(0, Math.min(0.999, (ry / irisRadius) * 0.5 + 0.5));
+                                    const tx = Math.floor(u * IRIS_TEX_SIZE);
+                                    const ty = Math.floor(v * IRIS_TEX_SIZE);
+                                    const fiber = irisTex[ty * IRIS_TEX_SIZE + tx];
+
+                                    const irisLum = (0.28 + fiber * 0.92) * lighting * lidShadow + specular * 0.85;
+                                    lum = Math.min(1, irisLum);
+
+                                    const intensity = Math.min(1, irisLum + state.glowBoost * 0.3);
+                                    rCol = Math.floor(Math.min(255, 110 + intensity * 165));
+                                    gCol = Math.floor(Math.min(255, Math.max(0, (intensity - 0.55) * 110) + specular * 240));
+                                    bCol = Math.floor(Math.min(255, Math.max(0, (intensity - 0.65) * 90) + specular * 240));
+                                } else {
+                                    // SCLERA: Bright white/silver-grey sphere with subtle crimson corner veins
+                                    const cornerFactor = Math.pow(Math.max(0, Math.abs(dx) - 0.35) / 0.85, 1.6);
+                                    const veinWave = Math.sin(dx * 22.0 + Math.sin(dy * 18.0) * 1.8) * Math.cos(dy * 14.0);
+                                    const veins = cornerFactor * Math.max(0, veinWave) * 0.55;
+
+                                    const scleraBase = (0.36 + 0.64 * lighting) * (0.42 + 0.58 * lidShadow);
+                                    lum = Math.min(1, scleraBase + specular * 0.6);
+
+                                    const whiteVal = Math.floor(lum * 245);
+                                    rCol = Math.min(255, whiteVal + Math.floor(veins * 150));
+                                    gCol = Math.max(0, whiteVal - Math.floor(veins * 140));
+                                    bCol = Math.max(0, whiteVal - Math.floor(veins * 140));
+                                }
+                            } else {
+                                // Inner socket corners (dark crimson shadow)
+                                const cornerDist = Math.abs(dx) / eyeHalfWidth;
+                                const cornerNoise = hash2D(c, r);
+                                lum = (0.08 + cornerNoise * 0.14) * (1.0 - cornerDist * 0.5) * lidShadow;
+                                rCol = Math.floor(140 * lum * 2.2);
+                                gCol = Math.floor(25 * lum * 2.2);
+                                bCol = Math.floor(25 * lum * 2.2);
+                            }
+                        } else {
+                            // Surrounding skin / socket / eyelashes hatching
+                            const distFromLid = Math.min(Math.abs(dy - upperLid), Math.abs(dy - lowerLid));
+                            const radialDist = Math.hypot(dx * 0.82, dy * 1.15);
+
+                            // Eyelash rim highlight/shadow
+                            if (Math.abs(dx) < eyeHalfWidth + 0.08 && distFromLid < 0.085) {
+                                const lashPattern = Math.sin(dx * 36.0) * 0.5 + 0.5;
+                                lum = 0.08 + lashPattern * 0.16;
+                                rCol = Math.floor(95 * lum * 3.0);
+                                gCol = Math.floor(75 * lum * 2.5);
+                                bCol = Math.floor(75 * lum * 2.5);
+                            } else if (radialDist < 1.95) {
+                                // Faint gothic ASCII hatching noise fading into pure black
+                                const falloff = Math.max(0, 1.0 - radialDist / 1.95);
+                                const noise = hash2D(c * 0.8, r * 0.8 + Math.floor(elapsedTime * 2) * 0.01);
+                                if (noise > 0.62) {
+                                    lum = falloff * (0.06 + (noise - 0.62) * 0.35);
+                                    const tintRed = Math.random() < 0.35 || state.threat > 0.3;
+                                    if (tintRed) {
+                                        rCol = Math.floor(65 + falloff * 85);
+                                        gCol = Math.floor(14 + falloff * 14);
+                                        bCol = Math.floor(14 + falloff * 14);
+                                    } else {
+                                        const gVal = Math.floor(55 + falloff * 75);
+                                        rCol = gVal; gCol = gVal; bCol = gVal;
+                                    }
+                                }
+                            }
+                        }
+
+                        if (lum > 0.03) {
+                            const charIdx = Math.min(RAMP_LEN, Math.max(0, Math.floor(lum * RAMP_LEN)));
+                            const ch = ASCII_RAMP[charIdx];
+                            const drawX = px + rowShiftX;
+
+                            // Chromatic aberration split during glitch/THREAT state
+                            if (chromaOffset > 0.8 && (lum > 0.35 || Math.random() < 0.08)) {
+                                ctx.fillStyle = `rgba(255, 25, 25, ${Math.min(1, lum * 0.9)})`;
+                                ctx.fillText(ch, drawX - chromaOffset, py);
+                                ctx.fillStyle = `rgba(0, 235, 255, ${Math.min(1, lum * 0.65)})`;
+                                ctx.fillText(ch, drawX + chromaOffset, py);
+                            }
+
+                            ctx.fillStyle = `rgb(${rCol},${gCol},${bCol})`;
+                            ctx.fillText(ch, drawX, py);
+                        }
+                    }
+                }
+
+                // Draw floating ASCII burst particles
+                if (particles.length > 0) {
+                    ctx.font = `700 ${fontSize + 2}px 'JetBrains Mono', monospace`;
+                    for (let i = 0; i < particles.length; i++) {
+                        const p = particles[i];
+                        ctx.globalAlpha = Math.max(0, p.life);
+                        ctx.fillStyle = p.color;
+                        ctx.fillText(p.char, p.x, p.y);
+                    }
+                    ctx.globalAlpha = 1.0;
+                }
+            }
+
+            // Update terminal HUD readouts
+            function updateHUD() {
+                hudFps.textContent = `FPS: ${currentFps}`;
+                if (state.mode === 'THREAT') {
+                    hudState.textContent = 'state=THREAT';
+                    hudState.className = 'hud-threat';
+                    statusDot.style.background = '#ff2a2a';
+                    statusDot.style.boxShadow = '0 0 12px #ff1a1a';
+                } else {
+                    hudState.textContent = 'state=IDLE';
+                    hudState.className = '';
+                    statusDot.style.background = '#cc1111';
+                    statusDot.style.boxShadow = '0 0 6px #cc1111';
+                }
+                const sy = state.yaw >= 0 ? '+' : '';
+                const sp = state.pitch >= 0 ? '+' : '';
+                hudYaw.textContent = `yaw=${sy}${state.yaw.toFixed(2)}`;
+                hudPitch.textContent = `pitch=${sp}${state.pitch.toFixed(2)}`;
+                hudPupil.textContent = `pupil=${state.pupilScale.toFixed(2)}`;
+            }
+
+            // Main loop
+            function loop(now) {
+                const dt = Math.min(0.05, (now - lastTime) / 1000);
+                lastTime = now;
+
+                fpsFrames++;
+                fpsTime += dt;
+                if (fpsTime >= 0.4) {
+                    currentFps = Math.round(fpsFrames / fpsTime);
+                    fpsFrames = 0;
+                    fpsTime = 0;
+                    updateHUD();
+                }
+
+                update(dt);
+                render();
+                requestAnimationFrame(loop);
+            }
+
+            requestAnimationFrame(loop);
+        })();
+    </script>
+</body>
+</html>
