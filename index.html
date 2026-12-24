@@ -370,7 +370,7 @@
                 const dx = (state.pointerX - 0.5) * 2;
                 const dy = (state.pointerY - 0.5) * 2;
                 state.targetYaw = dx * 0.62;
-                state.targetPitch = -dy * 0.42;
+                state.targetPitch = dy * 0.42;
 
                 // Detect contact/hover inside the almond eye zone
                 const dist = Math.hypot(dx * 0.9, dy * 1.35);
@@ -780,4 +780,4 @@
         })();
     </script>
 </body>
-</html>
+</html> fix: invert pitch so pupil tracks cursor up
